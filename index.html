@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PackJob — Production Manager</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script>
+tailwind.config={theme:{extend:{fontFamily:{sans:['Plus Jakarta Sans','sans-serif'],mono:['JetBrains Mono','monospace']},colors:{brand:{50:'#ecfdf5',100:'#d1fae5',200:'#a7f3d0',300:'#6ee7b7',400:'#34d399',500:'#10b981',600:'#059669',700:'#047857',800:'#065f46',900:'#064e3b'}},boxShadow:{card:'0 1px 3px rgba(0,0,0,0.06),0 1px 2px rgba(0,0,0,0.04)','card-hover':'0 4px 20px rgba(0,0,0,0.08)',modal:'0 20px 60px rgba(0,0,0,0.18)'}}}};
+</script>
+<style>
+*{box-sizing:border-box}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:#f8fafc;color:#0f172a}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:10px}
+::-webkit-scrollbar-track{background:transparent}
+#app{display:flex;height:100vh;overflow:hidden}
+#sidebar{width:260px;flex-shrink:0;height:100vh;overflow-y:auto;transition:transform .3s cubic-bezier(.4,0,.2,1);background:#fff;border-right:1px solid #e2e8f0;z-index:50}
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+#content{flex:1;overflow-y:auto}
+.nav-link.active{background:#ecfdf5;color:#065f46;font-weight:700}
+.nav-link{transition:all .15s;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;font-size:13.5px;font-weight:500;color:#475569;cursor:pointer;margin-bottom:2px}
+.nav-link:hover:not(.active){background:#f8fafc;color:#0f172a}
+.fctrl{width:100%;padding:10px 14px;border:1.5px solid #e2e8f0;border-radius:10px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;background:#fff;color:#0f172a;transition:border-color .15s,box-shadow .15s;outline:none;-webkit-appearance:none;appearance:none}
+.fctrl:focus{border-color:#059669;box-shadow:0 0 0 3px rgba(5,150,105,.1)}
+.fctrl::placeholder{color:#94a3b8}
+.fctrl[readonly]{background:#f8fafc;color:#94a3b8}
+select.fctrl{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px}
+.sec-hd{display:flex;align-items:center;gap:10px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#065f46;margin-bottom:20px}
+.sec-hd::before{content:'';width:3px;height:14px;background:linear-gradient(to bottom,#059669,#6ee7b7);border-radius:4px;flex-shrink:0}
+.page{display:none}
+.page.active{display:block;animation:fadeUp .2s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.ci{transition:all .15s;cursor:pointer;user-select:none;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;border:1.5px solid #e2e8f0;font-size:12px;font-weight:500;color:#475569}
+.ci:hover{border-color:#6ee7b7;background:#f0fdf4}
+.ci.on{background:#ecfdf5;border-color:#6ee7b7;color:#065f46}
+.cb{width:20px;height:20px;border-radius:6px;border:2px solid #cbd5e1;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:#fff;transition:all .15s}
+.ci.on .cb{background:#059669;border-color:#059669}
+.cm{display:none;width:11px;height:11px;stroke:#fff;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ci.on .cm{display:block}
+.stat-card{position:relative;overflow:hidden;background:#fff;border-radius:18px;border:1px solid #e2e8f0;padding:22px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.stat-card::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px}
+.stat-card.green::after{background:linear-gradient(to right,#059669,#6ee7b7)}
+.stat-card.blue::after{background:linear-gradient(to right,#3b82f6,#93c5fd)}
+.stat-card.amber::after{background:linear-gradient(to right,#f59e0b,#fcd34d)}
+.bdg{display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700}
+tbody tr{transition:background .12s;cursor:pointer}
+tbody tr:hover{background:#f8fafc}
+#toast{position:fixed;bottom:24px;right:24px;z-index:9999;padding:12px 18px;border-radius:12px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:0 8px 30px rgba(0,0,0,.15);transform:translateY(20px);opacity:0;transition:all .25s cubic-bezier(.34,1.56,.64,1);pointer-events:none;max-width:300px;font-family:'Plus Jakarta Sans',sans-serif}
+#toast.show{transform:translateY(0);opacity:1}
+#toast.success{background:#065f46;color:#fff}
+#toast.error{background:#dc2626;color:#fff}
+#toast.info{background:#1e293b;color:#fff}
+.img-drop{transition:all .15s;cursor:pointer;border:2px dashed #e2e8f0;border-radius:12px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#94a3b8;font-size:12px;font-weight:500;background:#f8fafc}
+.img-drop:hover{border-color:#059669;background:#ecfdf5;color:#059669}
+#mob-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:40;backdrop-filter:blur(3px)}
+#mob-overlay.show{display:block}
+@media(max-width:768px){
+ #sidebar{position:fixed;top:0;left:0;height:100vh;transform:translateX(-100%)}
+ #sidebar.open{transform:translateX(0)}
+ #menu-btn{display:flex!important}
+}
+@media print{
+ #app{display:none!important}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="sidebar" class="flex flex-col">
+ <div class="flex items-center gap-3 px-5 py-5 border-b border-slate-100">
+   <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-800 flex items-center justify-center flex-shrink-0 shadow-lg shadow-brand-600/30">
+     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+   </div>
+   <div><div class="text-sm font-extrabold text-slate-900">PackJob</div><div class="text-xs text-slate-400 font-medium">Production Manager</div></div>
+ </div>
+ <nav class="flex-1 p-3">
+   <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-3 mb-3 mt-1">Menu</p>
+   <a class="nav-link" data-page="dashboard"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</a>
+   <a class="nav-link" data-page="create"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Create Job</a>
+   <a class="nav-link" data-page="jobs"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>All Jobs</a>
+ </nav>
+ <div class="px-5 py-4 border-t border-slate-100"><p class="text-xs font-semibold text-slate-500">Al Misk Boxes</p><p class="text-[11px] text-slate-400 mt-0.5">TRN: 100550362600003</p></div>
+</aside>
+
+<div id="main">
+ <header class="h-16 bg-white border-b border-slate-100 flex items-center justify-between px-4 md:px-6 flex-shrink-0 z-30">
+   <div class="flex items-center gap-3">
+     <button id="menu-btn" class="hidden w-9 h-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50" onclick="toggleSidebar()">
+       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+     </button>
+     <span id="topbar-title" class="text-sm font-semibold text-slate-500">Dashboard</span>
+   </div>
+   <div class="flex items-center gap-2">
+     <button class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50" onclick="showPage('jobs')">
+       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>All Jobs
+     </button>
+     <button class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-brand-600 text-white text-xs font-bold hover:bg-brand-700 shadow shadow-brand-600/30" onclick="newJob()">
+       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>New Job
+     </button>
+   </div>
+ </header>
+
+ <div id="content" class="p-4 md:p-6">
+
+```
+<!-- DASHBOARD -->
+<div id="page-dashboard" class="page active max-w-6xl mx-auto">
+ <div class="mb-7"><h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Dashboard</h1><p class="text-sm text-slate-400 mt-1">Production job orders overview</p></div>
+ <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-7">
+   <div class="stat-card green">
+     <div class="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center mb-4"><svg class="w-5 h-5 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+     <div id="stat-total" class="text-3xl font-extrabold text-slate-900 tracking-tight">0</div><div class="text-xs text-slate-400 font-medium mt-1">Total Jobs</div>
+   </div>
+   <div class="stat-card blue">
+     <div class="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center mb-4"><svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
+     <div id="stat-boxes" class="text-3xl font-extrabold text-slate-900 tracking-tight">0</div><div class="text-xs text-slate-400 font-medium mt-1">Box Orders (qty)</div>
+   </div>
+   <div class="stat-card amber">
+     <div class="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center mb-4"><svg class="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+     <div id="stat-bags" class="text-3xl font-extrabold text-slate-900 tracking-tight">0</div><div class="text-xs text-slate-400 font-medium mt-1">Bag Orders (qty)</div>
+   </div>
+ </div>
+ <div class="bg-white rounded-2xl border border-slate-100 shadow-card">
+   <div class="flex items-center justify-between px-5 py-4 border-b border-slate-50">
+     <h2 class="font-bold text-slate-800 text-sm">Recent Jobs</h2>
+     <span class="text-xs text-brand-600 font-semibold cursor-pointer hover:underline" onclick="showPage('jobs')">View all &rarr;</span>
+   </div>
+   <div class="overflow-x-auto">
+     <table class="w-full text-sm" id="dash-table">
+       <thead><tr class="border-b border-slate-50"><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-5 py-3">Job #</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-5 py-3">Client</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-5 py-3 hidden sm:table-cell">Product</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-5 py-3 hidden md:table-cell">Type</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-5 py-3">Qty</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-5 py-3 hidden lg:table-cell">Delivery</th></tr></thead>
+       <tbody id="dash-body"></tbody>
+     </table>
+   </div>
+   <div id="dash-empty" class="hidden text-center py-14 px-5">
+     <svg class="w-12 h-12 mx-auto mb-3 text-slate-200" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+     <p class="text-sm text-slate-400 font-medium mb-4">No job orders yet</p>
+     <button class="px-4 py-2 bg-brand-600 text-white rounded-xl text-sm font-bold hover:bg-brand-700" onclick="newJob()">Create First Job</button>
+   </div>
+ </div>
+</div>
+
+<!-- CREATE JOB -->
+<div id="page-create" class="page max-w-4xl mx-auto">
+ <div class="flex items-center gap-3 mb-6">
+   <button onclick="goBack()" class="w-9 h-9 flex items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 flex-shrink-0">
+     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+   </button>
+   <div>
+     <h1 id="form-title" class="text-xl font-extrabold text-slate-900 tracking-tight">New Job Order</h1>
+     <div id="form-job-num" class="font-mono text-xs text-brand-700 bg-brand-50 border border-brand-200 rounded-full px-3 py-0.5 inline-block mt-1">—</div>
+   </div>
+ </div>
+
+ <!-- Client -->
+ <div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Client Details</div>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Client Name <span class="text-brand-500">*</span></label><input id="f-clientName" class="fctrl" type="text" placeholder="Company or client name" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Contact Person</label><input id="f-contactName" class="fctrl" type="text" placeholder="Full name" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Phone</label><input id="f-phone" class="fctrl" type="tel" placeholder="+971 XX XXX XXXX" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Email</label><input id="f-email" class="fctrl" type="email" placeholder="email@example.com" autocomplete="off"/></div>
+   </div>
+ </div>
+
+ <!-- Order -->
+ <div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Order Details</div>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Job Order Number</label><input id="f-jobNumber" class="fctrl" type="text" readonly/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Product Name <span class="text-brand-500">*</span></label><input id="f-productName" class="fctrl" type="text" placeholder="e.g. Luxury Perfume Box" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Quantity <span class="text-brand-500">*</span></label><input id="f-quantity" class="fctrl" type="number" placeholder="e.g. 500" min="1"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Delivery Date</label><input id="f-deliveryDate" class="fctrl" type="date"/></div>
+   </div>
+ </div>
+
+ <!-- Packaging Type -->
+ <div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Packaging Type</div>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Product Category <span class="text-brand-500">*</span></label><select id="f-category" class="fctrl" onchange="handleCat()"><option value="">— Select Category —</option><option value="box">Box</option><option value="bag">Bag</option><option value="envelope">Envelope &amp; Card</option><option value="label">Label &amp; Sticker</option><option value="other">Other Packaging</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Packaging Type <span class="text-brand-500">*</span></label><select id="f-packagingType" class="fctrl"><option value="">— Select Type —</option></select></div>
+   </div>
+ </div>
+
+ <!-- Box Dimensions -->
+ <div id="sec-boxsize" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Box Dimensions</div>
+   <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Length (L)</label><input id="f-sizeL" class="fctrl" type="number" placeholder="0" min="0" step="0.1"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Width (W)</label><input id="f-sizeW" class="fctrl" type="number" placeholder="0" min="0" step="0.1"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Height (H)</label><input id="f-sizeH" class="fctrl" type="number" placeholder="0" min="0" step="0.1"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Unit</label><select id="f-sizeUnit" class="fctrl"><option>mm</option><option>cm</option><option>inch</option></select></div>
+   </div>
+ </div>
+
+ <!-- Material -->
+ <div id="sec-material" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Material Specifications</div>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Board Type</label><select id="f-boardType" class="fctrl"><option>1200gsm Greyboard</option><option>1400gsm Greyboard</option><option>1600gsm Greyboard</option><option>Corrugated E-Flute</option><option>Corrugated B-Flute</option><option>Corrugated C-Flute</option><option>Duplex Board</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Paper Type</label><select id="f-paperType" class="fctrl"><option>Art Paper (130gsm)</option><option>Art Paper (157gsm)</option><option>Kraft Paper</option><option>Fancy Paper</option><option>Texture Paper</option><option>Coated Paper</option><option>Uncoated Paper</option></select></div>
+   </div>
+ </div>
+
+ <!-- Bag -->
+ <div id="sec-bag" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Bag Specifications</div>
+   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Bag Size</label><input id="f-bagSize" class="fctrl" type="text" placeholder="e.g. 30x40x10cm" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Paper GSM</label><input id="f-paperGSM" class="fctrl" type="text" placeholder="e.g. 150gsm" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Paper Finish</label><select id="f-bagFinish" class="fctrl"><option>Kraft Brown</option><option>Kraft White</option><option>Coated White</option><option>Coated Ivory</option><option>Specialty Paper</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Handle Type</label><select id="f-ropeType" class="fctrl"><option>Cotton Rope</option><option>Nylon Rope</option><option>Ribbon Handle</option><option>Twisted Paper</option><option>Die-cut Handle</option><option>No Handle</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Handle Color</label><input id="f-ropeColor" class="fctrl" type="text" placeholder="e.g. Black, Gold" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Gusset</label><select id="f-bagGusset" class="fctrl"><option>With Gusset</option><option>Without Gusset</option></select></div>
+   </div>
+ </div>
+
+ <!-- Envelope -->
+ <div id="sec-envelope" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Envelope &amp; Card Specifications</div>
+   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Item Size</label><input id="f-envSize" class="fctrl" type="text" placeholder="e.g. A5 / 148x210mm" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Paper Weight</label><input id="f-envGSM" class="fctrl" type="text" placeholder="e.g. 300gsm" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Paper Stock</label><select id="f-envStock" class="fctrl"><option>Art Card</option><option>Silk Card</option><option>Kraft Card</option><option>Cotton Paper</option><option>Textured Card</option><option>Mirror Card</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Envelope Style</label><select id="f-envStyle" class="fctrl"><option>N/A (Card only)</option><option>Wallet/Pocket</option><option>Window</option><option>Square Flap</option><option>Pointed Flap</option><option>Peel &amp; Seal</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Fold Type</label><select id="f-envFold" class="fctrl"><option>No Fold</option><option>Half Fold</option><option>Tri Fold</option><option>Z Fold</option><option>Gate Fold</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Closure</label><select id="f-envClosure" class="fctrl"><option>N/A</option><option>Peel &amp; Seal</option><option>Gum Flap</option><option>String &amp; Button</option><option>Wax Seal</option></select></div>
+   </div>
+ </div>
+
+ <!-- Label -->
+ <div id="sec-label" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Label &amp; Sticker Specifications</div>
+   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Label Size</label><input id="f-labelSize" class="fctrl" type="text" placeholder="e.g. 50x80mm" autocomplete="off"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Label Shape</label><select id="f-labelShape" class="fctrl"><option>Rectangle</option><option>Square</option><option>Round/Circle</option><option>Oval</option><option>Custom Die-cut</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Label Material</label><select id="f-labelMaterial" class="fctrl"><option>White Gloss Paper</option><option>White Matt Paper</option><option>Kraft Paper</option><option>Clear BOPP</option><option>White BOPP</option><option>Foil Label</option><option>Textured Paper</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Adhesive Type</label><select id="f-labelAdhesive" class="fctrl"><option>Permanent</option><option>Removable</option><option>Repositionable</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Labels Per Sheet</label><input id="f-labelsPerSheet" class="fctrl" type="number" placeholder="e.g. 10" min="1"/></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Roll Core</label><select id="f-labelCore" class="fctrl"><option>N/A (Sheet)</option><option>1&quot; Core</option><option>3&quot; Core</option><option>76mm Core</option></select></div>
+   </div>
+ </div>
+
+ <!-- Printing -->
+ <div id="sec-printing" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Printing</div>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Print Type</label><select id="f-printType" class="fctrl"><option>Offset Print</option><option>Digital Print</option><option>Screen Print</option><option>Flexo Print</option><option>No Print</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Color Mode</label><select id="f-colorType" class="fctrl"><option>CMYK (4 Color)</option><option>Pantone (Spot Color)</option><option>Single Color</option><option>Two Color</option><option>No Color</option></select></div>
+   </div>
+ </div>
+
+ <!-- Finishing -->
+ <div id="sec-finishing" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Finishing Options</div>
+   <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5" id="finishing-grid"></div>
+ </div>
+
+ <!-- Foam -->
+ <div id="sec-foam" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Insert / Foam</div>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Foam / Insert Type</label><select id="f-foamType" class="fctrl"><option>None</option><option>EVA Foam</option><option>Sponge Foam</option><option>Velvet Foam</option><option>Velvet Tray</option><option>Paper Insert</option><option>Cardboard Divider</option><option>Thermoformed Tray</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Insert Color</label><select id="f-foamColor" class="fctrl"><option>Black</option><option>White</option><option>Red</option><option>Grey</option><option>Navy Blue</option><option>Custom</option></select></div>
+   </div>
+ </div>
+
+ <!-- Ribbon -->
+ <div id="sec-ribbon" class="hidden bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Ribbon</div>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Ribbon Type</label><select id="f-ribbonType" class="fctrl"><option>No Ribbon</option><option>Satin Ribbon</option><option>Grosgrain Ribbon</option><option>Elastic Ribbon</option><option>Velvet Ribbon</option><option>Organza Ribbon</option></select></div>
+     <div><label class="block text-xs font-semibold text-slate-500 mb-1.5">Ribbon Color</label><input id="f-ribbonColor" class="fctrl" type="text" placeholder="e.g. Gold, Black, Custom" autocomplete="off"/></div>
+   </div>
+ </div>
+
+ <!-- Notes -->
+ <div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Production Notes</div>
+   <textarea id="f-notes" class="fctrl resize-y min-h-[100px]" placeholder="Special production instructions, color references, artwork notes..."></textarea>
+ </div>
+
+ <!-- Images -->
+ <div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4">
+   <div class="sec-hd">Reference Images</div>
+   <p class="text-xs text-slate-400 mb-4">Upload up to 3 reference images</p>
+   <div class="grid grid-cols-3 gap-3">
+     <div><p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Design File</p><div id="img-ph-0" class="img-drop" onclick="document.getElementById('img-in-0').click()"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg><span>Upload</span></div><div id="img-pv-0" class="hidden relative rounded-xl overflow-hidden border border-slate-200" style="aspect-ratio:1"><img id="img-el-0" class="w-full h-full object-cover"/><button class="absolute top-1.5 right-1.5 w-6 h-6 bg-slate-900/70 rounded-full flex items-center justify-center" onclick="removeImg(0)"><svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div><input type="file" id="img-in-0" accept="image/*" class="hidden" onchange="loadImg(0,this)"/></div>
+     <div><p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Sample / Ref</p><div id="img-ph-1" class="img-drop" onclick="document.getElementById('img-in-1').click()"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg><span>Upload</span></div><div id="img-pv-1" class="hidden relative rounded-xl overflow-hidden border border-slate-200" style="aspect-ratio:1"><img id="img-el-1" class="w-full h-full object-cover"/><button class="absolute top-1.5 right-1.5 w-6 h-6 bg-slate-900/70 rounded-full flex items-center justify-center" onclick="removeImg(1)"><svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div><input type="file" id="img-in-1" accept="image/*" class="hidden" onchange="loadImg(1,this)"/></div>
+     <div><p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Logo / Art</p><div id="img-ph-2" class="img-drop" onclick="document.getElementById('img-in-2').click()"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg><span>Upload</span></div><div id="img-pv-2" class="hidden relative rounded-xl overflow-hidden border border-slate-200" style="aspect-ratio:1"><img id="img-el-2" class="w-full h-full object-cover"/><button class="absolute top-1.5 right-1.5 w-6 h-6 bg-slate-900/70 rounded-full flex items-center justify-center" onclick="removeImg(2)"><svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div><input type="file" id="img-in-2" accept="image/*" class="hidden" onchange="loadImg(2,this)"/></div>
+   </div>
+ </div>
+
+ <div class="flex justify-end gap-3 pb-8">
+   <button onclick="goBack()" class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+   <button onclick="saveJob()" class="px-8 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-bold hover:bg-brand-700 shadow shadow-brand-600/30 flex items-center gap-2">
+     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+     Save Job Order
+   </button>
+ </div>
+</div>
+
+<!-- ALL JOBS -->
+<div id="page-jobs" class="page max-w-6xl mx-auto">
+ <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+   <div><h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">All Jobs</h1><p id="jobs-count" class="text-sm text-slate-400 mt-1">0 job orders</p></div>
+   <div class="flex items-center gap-2 flex-wrap">
+     <div class="relative"><svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="search-input" class="fctrl pl-9 pr-4 py-2.5 w-52" type="text" placeholder="Search jobs..." oninput="renderJobsTable()"/></div>
+     <button onclick="newJob()" class="flex items-center gap-1.5 px-4 py-2.5 bg-brand-600 text-white rounded-xl text-sm font-bold hover:bg-brand-700 shadow shadow-brand-600/25"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>New Job</button>
+   </div>
+ </div>
+ <div class="bg-white rounded-2xl border border-slate-100 shadow-card">
+   <div class="overflow-x-auto">
+     <table class="w-full text-sm" id="jobs-table">
+       <thead><tr class="border-b border-slate-50 bg-slate-50/50"><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-4 py-3">Job #</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-4 py-3">Client</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-4 py-3 hidden md:table-cell">Product</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-4 py-3 hidden sm:table-cell">Type</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-4 py-3">Qty</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-4 py-3 hidden lg:table-cell">Delivery</th><th class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 px-4 py-3">Actions</th></tr></thead>
+       <tbody id="jobs-body"></tbody>
+     </table>
+   </div>
+   <div id="jobs-empty" class="hidden text-center py-14">
+     <svg class="w-12 h-12 mx-auto mb-3 text-slate-200" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+     <p id="jobs-empty-msg" class="text-sm text-slate-400 font-medium mb-4">No jobs yet</p>
+     <button onclick="newJob()" class="px-4 py-2 bg-brand-600 text-white rounded-xl text-sm font-bold hover:bg-brand-700">Create First Job</button>
+   </div>
+ </div>
+</div>
+
+<!-- JOB DETAIL -->
+<div id="page-detail" class="page max-w-4xl mx-auto pb-10">
+ <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
+   <div>
+     <button onclick="showPage('jobs')" class="flex items-center gap-1.5 text-xs text-slate-500 font-semibold hover:text-slate-800 mb-3"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Back to Jobs</button>
+     <h1 id="d-title" class="text-xl font-extrabold text-slate-900 tracking-tight">—</h1>
+     <div class="flex items-center gap-2 mt-2">
+       <span id="d-jobnum" class="font-mono text-xs text-brand-700 bg-brand-50 border border-brand-200 rounded-full px-3 py-0.5">—</span>
+       <span id="d-cat" class="bdg bg-slate-100 text-slate-500">—</span>
+     </div>
+   </div>
+   <div class="flex items-center gap-2 flex-wrap">
+     <button onclick="editCurJob()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>Edit</button>
+     <button onclick="printJob()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Print</button>
+     <button onclick="downloadPDF()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold hover:bg-brand-700 shadow shadow-brand-600/25"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Download PDF</button>
+   </div>
+ </div>
+ <div id="detail-body"></div>
+</div>
+```
+
+ </div>
+</div>
+</div>
+
+<div id="mob-overlay" onclick="closeSidebar()"></div>
+
+<div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+ <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeModal()"></div>
+ <div class="relative bg-white rounded-2xl p-7 w-full max-w-sm shadow-modal">
+   <div class="w-12 h-12 bg-red-50 rounded-2xl flex items-center justify-center mb-4"><svg class="w-6 h-6 text-red-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></div>
+   <h3 class="text-lg font-bold text-slate-900 mb-2">Delete Job Order?</h3>
+   <p id="modal-msg" class="text-sm text-slate-500 mb-6 leading-relaxed"></p>
+   <div class="flex gap-3 justify-end">
+     <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+     <button id="modal-confirm" class="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold hover:bg-red-700">Delete</button>
+   </div>
+ </div>
+</div>
+
+<div id="toast"><span id="toast-msg"></span></div>
+
+<script>
+'use strict';
+const LS='almisk_v4',LSS='almisk_v4_ser';
+const CO={name:'AL MISK FOR CARTON BOXES AND CONTAINERS',phone:'06 742 0777',mobile:'055 144 0633',email:'almiskboxes@gmail.com',trn:'100550362600003'};
+const PKG={box:['Rigid Box','Magnetic Box','Drawer Box','Perfume Box','Spray Box','Gift Box','Corrugated Box','Display Box','Shoulder Box','2-Piece Box','Candle Box','Cake Box'],bag:['Paper Shopping Bag','Gift Bag','Kraft Bag','Luxury Bag','Tote Bag','Wine Bag','Flat Bag'],envelope:['Greeting Card','Wedding Card','Invitation Card','Business Card','Envelope','Pocket Folder'],label:['Product Label','Sticker','Roll Label','Sheet Label','Hang Tag','Booklet Label'],other:['Tube/Cylinder','Clamshell','Blister Pack','Shrink Wrap','Custom Packaging']};
+const FINISH=['Matte Lamination','Gloss Lamination','Soft Touch Lamination','Spot UV','Gold Foiling','Silver Foiling','Emboss','Deboss','Aqueous Coating','Die-cut','Perforation','Scoring'];
+const SHOW={box:['sec-boxsize','sec-material','sec-printing','sec-finishing','sec-foam','sec-ribbon'],bag:['sec-bag','sec-printing','sec-finishing'],envelope:['sec-envelope','sec-material','sec-printing','sec-finishing'],label:['sec-label','sec-printing','sec-finishing'],other:['sec-material','sec-printing','sec-finishing','sec-foam']};
+const CL={box:'Box',bag:'Bag',envelope:'Envelope & Card',label:'Label & Sticker',other:'Other Packaging'};
+let jobs=[],sers={},curJob=null,editId=null,imgs=[null,null,null],prevPg='dashboard',delId=null;
+
+function init(){
+ try{jobs=JSON.parse(localStorage.getItem(LS))||[];}catch{jobs=[];}
+ try{sers=JSON.parse(localStorage.getItem(LSS))||{};}catch{sers={};}
+ buildFin();
+ document.querySelectorAll('.nav-link').forEach(el=>{el.addEventListener('click',()=>{const pg=el.dataset.page;if(pg==='create'){newJob();return;}showPage(pg);});});
+ renderDash();renderJobsTable();
+}
+function sv(){localStorage.setItem(LS,JSON.stringify(jobs));localStorage.setItem(LSS,JSON.stringify(sers));}
+function genNum(nm){
+ const n=new Date(),dd=String(n.getDate()).padStart(2,'0'),mm=String(n.getMonth()+1).padStart(2,'0'),yy=String(n.getFullYear()).slice(2),code=yy+mm+dd;
+ let ini='XX';if(nm&&nm.trim()){const p=nm.trim().split(/\s+/);ini=p.length>=2?(p[0][0]+p[p.length-1][0]).toUpperCase():p[0].length>=2?(p[0][0]+p[0][1]).toUpperCase():(p[0][0]+'X').toUpperCase();}
+ const k=code+ini;sers[k]=(sers[k]||0)+1;return 'ALMJ-'+ini+'-'+code+'-'+String(sers[k]).padStart(3,'0');
+}
+function showPage(pg){
+ if(pg!=='detail'&&pg!=='create') prevPg=pg;
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ document.getElementById('page-'+pg).classList.add('active');
+ document.querySelectorAll('.nav-link').forEach(el=>el.classList.toggle('active',el.dataset.page===(pg==='detail'?'jobs':pg)));
+ const tt={dashboard:'Dashboard',create:'Create Job',jobs:'All Jobs',detail:'Job Details'};
+ document.getElementById('topbar-title').textContent=tt[pg]||pg;
+ document.getElementById('content').scrollTop=0;
+ if(pg==='dashboard') renderDash();
+ if(pg==='jobs') renderJobsTable();
+ closeSidebar();
+}
+function goBack(){showPage(prevPg||'dashboard');}
+function toggleSidebar(){document.getElementById('sidebar').classList.toggle('open');document.getElementById('mob-overlay').classList.toggle('show');}
+function closeSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('mob-overlay').classList.remove('show');}
+
+function renderDash(){
+ document.getElementById('stat-total').textContent=jobs.length;
+ document.getElementById('stat-boxes').textContent=jobs.filter(j=>j.category==='box').reduce((s,j)=>s+parseInt(j.quantity||0,10),0).toLocaleString();
+ document.getElementById('stat-bags').textContent=jobs.filter(j=>j.category==='bag').reduce((s,j)=>s+parseInt(j.quantity||0,10),0).toLocaleString();
+ const rec=[...jobs].sort((a,b)=>b.createdAt-a.createdAt).slice(0,5);
+ const tbl=document.getElementById('dash-table'),empty=document.getElementById('dash-empty'),body=document.getElementById('dash-body');
+ if(!rec.length){tbl.style.display='none';empty.classList.remove('hidden');return;}
+ tbl.style.display='';empty.classList.add('hidden');
+ body.innerHTML=rec.map(j=>`<tr onclick="viewJob('${j.id}')" class="border-b border-slate-50"><td class="px-5 py-3.5 font-mono text-xs text-brand-700 font-semibold">${x(j.jobNumber)}</td><td class="px-5 py-3.5 font-semibold text-slate-800">${x(j.clientName||'—')}</td><td class="px-5 py-3.5 text-slate-500 hidden sm:table-cell">${x(j.productName||'—')}</td><td class="px-5 py-3.5 hidden md:table-cell"><span class="bdg bg-brand-50 text-brand-700">${x(j.packagingType||'—')}</span></td><td class="px-5 py-3.5 text-slate-500">${x(j.quantity||'—')}</td><td class="px-5 py-3.5 text-slate-400 text-xs hidden lg:table-cell">${fd(j.deliveryDate)}</td></tr>`).join('');
+}
+
+function newJob(){
+ editId=null;imgs=[null,null,null];resetForm();
+ const jn=genNum('');sv();
+ document.getElementById('f-jobNumber').value=jn;
+ document.getElementById('form-job-num').textContent=jn;
+ document.getElementById('form-title').textContent='New Job Order';
+ showPage('create');
+}
+
+function resetForm(){
+ ['f-clientName','f-contactName','f-phone','f-email','f-productName','f-quantity','f-deliveryDate','f-notes','f-sizeL','f-sizeW','f-sizeH','f-bagSize','f-paperGSM','f-ropeColor','f-envSize','f-envGSM','f-labelSize','f-labelsPerSheet','f-ribbonColor'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+ ['f-category','f-packagingType','f-sizeUnit','f-boardType','f-paperType','f-bagFinish','f-ropeType','f-bagGusset','f-envStock','f-envStyle','f-envFold','f-envClosure','f-labelShape','f-labelMaterial','f-labelAdhesive','f-labelCore','f-printType','f-colorType','f-foamType','f-foamColor','f-ribbonType'].forEach(id=>{const e=document.getElementById(id);if(e)e.selectedIndex=0;});
+ document.querySelectorAll('.ci').forEach(e=>e.classList.remove('on'));
+ ['sec-boxsize','sec-material','sec-bag','sec-envelope','sec-label','sec-printing','sec-finishing','sec-foam','sec-ribbon'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+ for(let i=0;i<3;i++){imgs[i]=null;setSlot(i,null);}
+}
+
+function buildFin(){
+ document.getElementById('finishing-grid').innerHTML=FINISH.map(f=>`<div class="ci" data-opt="${f}" onclick="this.classList.toggle('on')"><div class="cb"><svg class="cm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span>${f}</span></div>`).join('');
+}
+
+function handleCat(){
+ const cat=document.getElementById('f-category').value;
+ const ps=document.getElementById('f-packagingType');
+ ps.innerHTML='<option value="">— Select Type —</option>'+(PKG[cat]||[]).map(t=>`<option>${t}</option>`).join('');
+ ['sec-boxsize','sec-material','sec-bag','sec-envelope','sec-label','sec-printing','sec-finishing','sec-foam','sec-ribbon'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+ (SHOW[cat]||[]).forEach(id=>document.getElementById(id).classList.remove('hidden'));
+}
+
+function readForm(){
+ const g=id=>(document.getElementById(id)||{}).value||'';
+ return{clientName:g('f-clientName').trim(),contactName:g('f-contactName').trim(),phone:g('f-phone').trim(),email:g('f-email').trim(),jobNumber:g('f-jobNumber'),productName:g('f-productName').trim(),quantity:g('f-quantity'),deliveryDate:g('f-deliveryDate'),category:g('f-category'),packagingType:g('f-packagingType'),sizeL:g('f-sizeL'),sizeW:g('f-sizeW'),sizeH:g('f-sizeH'),sizeUnit:g('f-sizeUnit')||'mm',boardType:g('f-boardType'),paperType:g('f-paperType'),bagSize:g('f-bagSize'),paperGSM:g('f-paperGSM'),bagFinish:g('f-bagFinish'),ropeType:g('f-ropeType'),ropeColor:g('f-ropeColor'),bagGusset:g('f-bagGusset'),envSize:g('f-envSize'),envGSM:g('f-envGSM'),envStock:g('f-envStock'),envStyle:g('f-envStyle'),envFold:g('f-envFold'),envClosure:g('f-envClosure'),labelSize:g('f-labelSize'),labelShape:g('f-labelShape'),labelMaterial:g('f-labelMaterial'),labelAdhesive:g('f-labelAdhesive'),labelsPerSheet:g('f-labelsPerSheet'),labelCore:g('f-labelCore'),printType:g('f-printType'),colorType:g('f-colorType'),finishing:[...document.querySelectorAll('.ci.on')].map(e=>e.dataset.opt),foamType:g('f-foamType'),foamColor:g('f-foamColor'),ribbonType:g('f-ribbonType'),ribbonColor:g('f-ribbonColor'),notes:g('f-notes').trim(),images:[...imgs]};
+}
+
+function saveJob(){
+ const d=readForm();
+ if(!d.clientName){toast('Client name is required','error');return;}
+ if(!d.productName){toast('Product name is required','error');return;}
+ if(!d.quantity){toast('Quantity is required','error');return;}
+ if(!d.category){toast('Select a product category','error');return;}
+ if(!editId){d.jobNumber=genNum(d.clientName);sv();}
+ if(editId){const i=jobs.findIndex(j=>j.id===editId);if(i>=0){d.id=editId;d.createdAt=jobs[i].createdAt;jobs[i]=d;}toast('Job updated!','success');}
+ else{d.id='job_'+Date.now();d.createdAt=Date.now();jobs.unshift(d);toast('Job saved!','success');}
+ sv();renderDash();renderJobsTable();prevPg='jobs';viewJob(d.id);
+}
+
+function populateForm(j){
+ resetForm();
+ const s=(id,v)=>{const e=document.getElementById(id);if(e&&v!=null)e.value=v;};
+ s('f-jobNumber',j.jobNumber);s('f-clientName',j.clientName);s('f-contactName',j.contactName);s('f-phone',j.phone);s('f-email',j.email);s('f-productName',j.productName);s('f-quantity',j.quantity);s('f-deliveryDate',j.deliveryDate);
+ s('f-category',j.category);handleCat();s('f-packagingType',j.packagingType);
+ s('f-sizeL',j.sizeL);s('f-sizeW',j.sizeW);s('f-sizeH',j.sizeH);s('f-sizeUnit',j.sizeUnit);
+ s('f-boardType',j.boardType);s('f-paperType',j.paperType);s('f-bagSize',j.bagSize);s('f-paperGSM',j.paperGSM);s('f-bagFinish',j.bagFinish);s('f-ropeType',j.ropeType);s('f-ropeColor',j.ropeColor);s('f-bagGusset',j.bagGusset);
+ s('f-envSize',j.envSize);s('f-envGSM',j.envGSM);s('f-envStock',j.envStock);s('f-envStyle',j.envStyle);s('f-envFold',j.envFold);s('f-envClosure',j.envClosure);
+ s('f-labelSize',j.labelSize);s('f-labelShape',j.labelShape);s('f-labelMaterial',j.labelMaterial);s('f-labelAdhesive',j.labelAdhesive);s('f-labelsPerSheet',j.labelsPerSheet);s('f-labelCore',j.labelCore);
+ s('f-printType',j.printType);s('f-colorType',j.colorType);s('f-foamType',j.foamType);s('f-foamColor',j.foamColor);s('f-ribbonType',j.ribbonType);s('f-ribbonColor',j.ribbonColor);s('f-notes',j.notes);
+ (j.finishing||[]).forEach(opt=>{const el=document.querySelector(`.ci[data-opt="${opt}"]`);if(el)el.classList.add('on');});
+ (j.images||[]).forEach((src,i)=>{if(src){imgs[i]=src;setSlot(i,src);}});
+ document.getElementById('form-job-num').textContent=j.jobNumber;
+}
+
+function renderJobsTable(){
+ const q=(document.getElementById('search-input')||{}).value||'';
+ const fil=jobs.filter(j=>!q||[j.jobNumber,j.clientName,j.productName,j.packagingType].some(v=>(v||'').toLowerCase().includes(q.toLowerCase()))).sort((a,b)=>b.createdAt-a.createdAt);
+ document.getElementById('jobs-count').textContent=fil.length+' job order'+(fil.length!==1?'s':'');
+ const tbl=document.getElementById('jobs-table'),empty=document.getElementById('jobs-empty'),body=document.getElementById('jobs-body');
+ if(!fil.length){tbl.style.display='none';empty.classList.remove('hidden');document.getElementById('jobs-empty-msg').textContent=q?'No jobs match "'+q+'"':'No job orders yet';return;}
+ tbl.style.display='';empty.classList.add('hidden');
+ body.innerHTML=fil.map(j=>`<tr onclick="viewJob('${j.id}')" class="border-b border-slate-50">
+   <td class="px-4 py-3.5 font-mono text-xs text-brand-700 font-semibold">${x(j.jobNumber)}</td>
+   <td class="px-4 py-3.5 font-semibold text-slate-800">${x(j.clientName||'—')}</td>
+   <td class="px-4 py-3.5 text-slate-500 hidden md:table-cell">${x(j.productName||'—')}</td>
+   <td class="px-4 py-3.5 hidden sm:table-cell"><span class="bdg bg-brand-50 text-brand-700">${x(j.packagingType||'—')}</span></td>
+   <td class="px-4 py-3.5 text-slate-500">${x(j.quantity||'—')}</td>
+   <td class="px-4 py-3.5 text-slate-400 text-xs hidden lg:table-cell">${fd(j.deliveryDate)}</td>
+   <td class="px-4 py-3.5"><div class="flex items-center gap-1.5" onclick="event.stopPropagation()">
+     <button onclick="viewJob('${j.id}')" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>View</button>
+     <button onclick="qPDF('${j.id}')" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>PDF</button>
+     <button onclick="confDel('${j.id}')" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-100 bg-red-50 text-red-500 text-xs font-semibold hover:bg-red-100"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+   </div></td>
+ </tr>`).join('');
+}
+
+function viewJob(id){const j=jobs.find(z=>z.id===id);if(!j)return;curJob=j;buildDetail(j);if(prevPg!=='jobs'&&prevPg!=='dashboard')prevPg='jobs';showPage('detail');}
+function editCurJob(){if(!curJob)return;editId=curJob.id;populateForm(curJob);document.getElementById('form-title').textContent='Edit Job Order';showPage('create');}
+
+function buildDetail(j){
+ document.getElementById('d-title').textContent=j.productName||'—';
+ document.getElementById('d-jobnum').textContent=j.jobNumber||'—';
+ document.getElementById('d-cat').textContent=CL[j.category]||j.category||'—';
+ const sz=(j.sizeL&&j.sizeW&&j.sizeH)?`${j.sizeL} x ${j.sizeW} x ${j.sizeH} ${j.sizeUnit||'mm'}`:'—';
+ const im2=(j.images||[]).filter(Boolean);
+ let h=dsec('Client & Order Details',`${dr('Client Name',j.clientName)}${dr('Contact Person',j.contactName)}${dr('Phone',j.phone)}${dr('Email',j.email)}${dr('Job Number',j.jobNumber)}${dr('Product Name',j.productName)}${dr('Quantity',j.quantity)}${dr('Delivery Date',fd(j.deliveryDate))}${dr('Packaging Type',j.packagingType)}${dr('Created',fdt(j.createdAt))}`);
+ if(j.category==='box') h+=dsec('Box Dimensions & Material',`${dr('Dimensions',sz)}${dr('Board Type',j.boardType)}${dr('Paper Type',j.paperType)}`);
+ if(j.category==='bag') h+=dsec('Bag Specifications',`${dr('Bag Size',j.bagSize)}${dr('Paper GSM',j.paperGSM)}${dr('Paper Finish',j.bagFinish)}${dr('Handle Type',j.ropeType)}${dr('Handle Color',j.ropeColor)}${dr('Gusset',j.bagGusset)}`);
+ if(j.category==='envelope') h+=dsec('Envelope & Card Specifications',`${dr('Item Size',j.envSize)}${dr('Paper Weight',j.envGSM)}${dr('Paper Stock',j.envStock)}${dr('Style',j.envStyle)}${dr('Fold',j.envFold)}${dr('Closure',j.envClosure)}`);
+ if(j.category==='label') h+=dsec('Label & Sticker Specifications',`${dr('Label Size',j.labelSize)}${dr('Shape',j.labelShape)}${dr('Material',j.labelMaterial)}${dr('Adhesive',j.labelAdhesive)}${dr('Per Sheet',j.labelsPerSheet)}${dr('Roll Core',j.labelCore)}`);
+ h+=dsec('Printing',`${dr('Print Type',j.printType)}${dr('Color Mode',j.colorType)}`);
+ h+=`<div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4"><div class="sec-hd">Finishing Options</div><div class="flex flex-wrap gap-2">${(j.finishing||[]).length?j.finishing.map(f=>`<span class="bdg bg-brand-50 text-brand-700">${x(f)}</span>`).join(''):'<span class="text-xs text-slate-400">None selected</span>'}</div></div>`;
+ if(j.category==='box'||j.category==='other') h+=dsec('Insert / Foam & Ribbon',`${dr('Foam Type',j.foamType)}${dr('Foam Color',j.foamColor)}${dr('Ribbon Type',j.ribbonType)}${dr('Ribbon Color',j.ribbonColor)}`);
+ if(j.notes) h+=`<div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4"><div class="sec-hd">Production Notes</div><p class="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap bg-slate-50 rounded-xl p-4">${x(j.notes)}</p></div>`;
+ if(im2.length) h+=`<div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4"><div class="sec-hd">Reference Images</div><div class="grid grid-cols-3 gap-3">${im2.map((src,i)=>`<div><p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">${['Design File','Sample/Ref','Logo/Art'][i]}</p><img src="${src}" class="w-full rounded-xl border border-slate-200 object-cover" style="aspect-ratio:1"/></div>`).join('')}</div></div>`;
+ document.getElementById('detail-body').innerHTML=h;
+}
+function dsec(t,r){return `<div class="bg-white rounded-2xl border border-slate-100 shadow-card p-5 mb-4"><div class="sec-hd">${t}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${r}</div></div>`;}
+function dr(l,v){return `<div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">${l}</p><p class="text-sm font-medium text-slate-800">${x(v)||'—'}</p></div>`;}
+
+function confDel(id){const j=jobs.find(z=>z.id===id);if(!j)return;delId=id;document.getElementById('modal-msg').innerHTML=`Delete job <strong>${x(j.jobNumber)}</strong> for <strong>${x(j.clientName)}</strong>? This cannot be undone.`;document.getElementById('modal-confirm').onclick=doDel;document.getElementById('modal').classList.remove('hidden');}
+function doDel(){jobs=jobs.filter(j=>j.id!==delId);sv();closeModal();toast('Job deleted','success');renderDash();renderJobsTable();if(curJob&&curJob.id===delId){curJob=null;showPage('jobs');}}
+function closeModal(){document.getElementById('modal').classList.add('hidden');delId=null;}
+
+function loadImg(i,inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=e=>{imgs[i]=e.target.result;setSlot(i,e.target.result);};r.readAsDataURL(f);inp.value='';}
+function setSlot(i,src){document.getElementById('img-ph-'+i).classList.toggle('hidden',!!src);const pv=document.getElementById('img-pv-'+i);pv.classList.toggle('hidden',!src);if(src)document.getElementById('img-el-'+i).src=src;}
+function removeImg(i){imgs[i]=null;setSlot(i,null);}
+
+function qPDF(id){const j=jobs.find(z=>z.id===id);if(j)genPDF(j);}
+function downloadPDF(){if(curJob)genPDF(curJob);}
+
+function genPDF(j){
+ toast('Generating PDF...','info');
+ const ifr=document.createElement('iframe');
+ // Must be visible & sized for html2canvas to render properly
+ ifr.style.cssText='position:fixed;top:0;left:0;width:794px;height:1123px;border:none;opacity:0;pointer-events:none;z-index:-1';
+ ifr.onload=function(){
+   const d=ifr.contentDocument||ifr.contentWindow.document;
+   const tgt=d.getElementById('pdf-root')||d.body;
+   const opt={
+     margin:[10,10,10,10],
+     filename:j.jobNumber+'_'+(j.clientName||'job').replace(/\s+/g,'_')+'.pdf',
+     image:{type:'jpeg',quality:0.97},
+     html2canvas:{scale:2,useCORS:true,allowTaint:true,logging:false,backgroundColor:'#ffffff'},
+     jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}
+   };
+   html2pdf().set(opt).from(tgt).save().then(function(){
+     if(ifr.parentNode)document.body.removeChild(ifr);
+     toast('PDF downloaded!','success');
+   }).catch(function(e){
+     if(ifr.parentNode)document.body.removeChild(ifr);
+     toast('PDF failed — '+e.message,'error');
+     console.error(e);
+   });
+ };
+ document.body.appendChild(ifr);
+ const doc=ifr.contentDocument||ifr.contentWindow.document;
+ doc.open();doc.write(buildPDFHTML(j));doc.close();
+}
+
+function printJob(){
+ if(!curJob)return;
+ const ifr=document.createElement('iframe');
+ ifr.style.cssText='position:fixed;top:0;left:0;width:794px;height:1123px;border:none;opacity:0;pointer-events:none;z-index:-1';
+ ifr.onload=function(){
+   try{
+     ifr.contentWindow.focus();
+     ifr.contentWindow.print();
+   }catch(e){console.error(e);}
+   setTimeout(function(){if(ifr.parentNode)document.body.removeChild(ifr);},5000);
+ };
+ document.body.appendChild(ifr);
+ const doc=ifr.contentDocument||ifr.contentWindow.document;
+ doc.open();doc.write(buildPDFHTML(curJob));doc.close();
+}
+
+function buildPDFHTML(j){
+ const sz=(j.sizeL&&j.sizeW&&j.sizeH)?`${j.sizeL} x ${j.sizeW} x ${j.sizeH} ${j.sizeUnit||'mm'}`:'—';
+ const fin=(j.finishing||[]).map(f=>`<span style="display:inline-block;background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;border-radius:4px;padding:2px 8px;font-size:10px;font-weight:700;margin:2px 2px">${f}</span>`).join('')||'None';
+ const iml=(j.images||[]).filter(Boolean);
+ let sp='';
+ if(j.category==='box') sp=pr('Dimensions',sz)+pr('Board Type',j.boardType)+pr('Paper Type',j.paperType);
+ else if(j.category==='bag') sp=pr('Bag Size',j.bagSize)+pr('Paper GSM',j.paperGSM)+pr('Handle Type',j.ropeType)+pr('Handle Color',j.ropeColor);
+ else if(j.category==='envelope') sp=pr('Item Size',j.envSize)+pr('Paper Weight',j.envGSM)+pr('Paper Stock',j.envStock)+pr('Style',j.envStyle)+pr('Fold',j.envFold);
+ else if(j.category==='label') sp=pr('Label Size',j.labelSize)+pr('Shape',j.labelShape)+pr('Material',j.labelMaterial)+pr('Adhesive',j.labelAdhesive);
+ const foam=(j.category==='box'||j.category==='other')?`<div class="st">Insert / Foam &amp; Ribbon</div><div style="margin-bottom:8px">${pr('Foam Type',j.foamType)}${pr('Foam Color',j.foamColor)}${pr('Ribbon Type',j.ribbonType)}${pr('Ribbon Color',j.ribbonColor||'—')}</div>`:'';
+ const imgs=iml.length?`<div class="st">Reference Images</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px">${iml.map((src,i)=>`<div><div style="font-size:9px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">${['Design File','Sample/Ref','Logo/Art'][i]}</div><img src="${src}" style="width:100%;height:100px;object-fit:cover;border-radius:7px;border:1px solid #e2e8f0;display:block"/></div>`).join('')}</div>`:'';
+ const css='*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;background:#fff;margin:0;padding:0}.pdf-page{padding:16mm 14mm;width:210mm;background:#fff;box-sizing:border-box}.hdr{border-bottom:3px solid #059669;padding-bottom:14px;margin-bottom:18px;display:table;width:100%}.hdr>div:first-child{display:table-cell;vertical-align:top}.jm{display:table-cell;vertical-align:top;text-align:right;width:160px}.co{font-size:16px;font-weight:800;color:#065f46;margin-bottom:4px}.ct{font-size:10px;color:#64748b;line-height:1.9}/* jm merged */.jl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#94a3b8}.jn{font-size:16px;font-weight:800;color:#059669;font-family:monospace}.jd{font-size:9px;color:#94a3b8;margin-top:3px}.ttl{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#059669;margin-bottom:14px}.tc{display:table;width:100%;margin-bottom:16px;border-collapse:separate;border-spacing:8px}.tc>.bx{display:table-cell;width:50%;vertical-align:top}.bx{background:#f0fdf4;border:1px solid #a7f3d0;border-radius:8px;padding:12px}.bt{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#059669;margin-bottom:8px}.rw{display:block;font-size:11px;margin-bottom:5px;overflow:hidden}.lb{font-weight:700;color:#475569;display:inline-block;width:110px;vertical-align:top}.vl{color:#0f172a;display:inline}.st{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#059669;border-bottom:1px solid #e2e8f0;padding-bottom:5px;margin:14px 0 10px}.g2{display:table;width:100%;border-collapse:separate;border-spacing:4px;margin-bottom:4px}.g2>.rw,.g2>div{display:table-cell;width:50%;vertical-align:top}.nt{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;font-size:11px;color:#334155;line-height:1.7}.ft{margin-top:20px;padding-top:12px;border-top:1px solid #e2e8f0;text-align:center;font-size:9px;color:#94a3b8}@page{size:A4 portrait;margin:10mm}@media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}body{margin:0;padding:0}.pdf-page{width:100%;padding:0}}';
+ const dt=new Date(j.createdAt||Date.now()).toLocaleDateString('en-AE',{day:'2-digit',month:'long',year:'numeric'});
+ return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>${css}<\/style><\/head><body><div id="pdf-root" class="pdf-page"><div class="hdr"><div><div class="co">${CO.name}</div><div class="ct">Phone: ${CO.phone} | Mobile: ${CO.mobile}<br/>Email: ${CO.email} | TRN: ${CO.trn}</div></div><div class="jm"><div class="jl">Job Order</div><div class="jn">${x(j.jobNumber)}</div><div class="jd">Date: ${dt}</div></div></div><div class="ttl">Production Job Order — ${CL[j.category]||'Packaging'}</div><div class="tc"><div class="bx"><div class="bt">Client Information</div>${pr('Client Name',j.clientName)}${pr('Contact',j.contactName)}${pr('Phone',j.phone)}${pr('Email',j.email)}</div><div class="bx"><div class="bt">Order Information</div>${pr('Product Name',j.productName)}${pr('Quantity',j.quantity)}${pr('Packaging Type',j.packagingType)}${pr('Delivery Date',fd(j.deliveryDate))}</div></div><div class="st">${CL[j.category]||'Product'} Specifications</div><div style="margin-bottom:6px">${sp}</div><div class="st">Printing</div><div style="margin-bottom:6px">${pr('Print Type',j.printType)}${pr('Color Mode',j.colorType)}</div><div class="st">Finishing</div><div style="margin-bottom:12px">${fin}</div>${foam}${j.notes?`<div class="st">Production Notes</div><div class="nt">${x(j.notes)}</div>`:''} ${imgs}<div class="ft">Generated by PackJob Production Manager | ${CO.name} | ${CO.email}</div></div><\/body><\/html>`;
+}
+function pr(l,v){return `<div class="rw"><span class="lb">${l}:</span><span class="vl">${x(v)||'—'}</span></div>`;}
+
+let tt;
+function toast(msg,type='info'){const el=document.getElementById('toast');el.className=type;document.getElementById('toast-msg').textContent=msg;el.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('show'),3200);}
+function x(s){if(!s&&s!==0)return '';return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fd(d){if(!d)return '—';try{return new Date(d+'T00:00:00').toLocaleDateString('en-AE',{day:'2-digit',month:'short',year:'numeric'});}catch{return d;}}
+function fdt(ts){if(!ts)return '—';return new Date(ts).toLocaleDateString('en-AE',{day:'2-digit',month:'long',year:'numeric'});}
+
+document.addEventListener('DOMContentLoaded',init);
+</script>
+
+</body>
+</html>
